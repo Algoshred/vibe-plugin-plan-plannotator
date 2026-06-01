@@ -42,6 +42,21 @@ interface PersistedSession {
 
 const NS = "plannotator-sessions";
 
+// The agent's storage backend is string-only (skalex), so persisted sessions
+// must be JSON-encoded on write and decoded on read — mirrors the meta plan
+// plugin's session-store. Tolerates object-backed stores for forward-compat.
+function decodePersisted(raw: unknown): PersistedSession | null {
+  if (raw == null) return null;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw) as PersistedSession;
+    } catch {
+      return null;
+    }
+  }
+  return raw as PersistedSession;
+}
+
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -109,7 +124,7 @@ export class PlannotatorProvider implements PlanProvider {
       updatedAt: nowIso(),
       origin: req.agent,
     };
-    await this.host.storage?.set(NS, id, persisted);
+    await this.host.storage?.set(NS, id, JSON.stringify(persisted));
 
     return {
       id,
@@ -125,7 +140,9 @@ export class PlannotatorProvider implements PlanProvider {
   }
 
   async getSession(id: string): Promise<PlanSession | null> {
-    const persisted = await this.host.storage?.get<PersistedSession>(NS, id);
+    const persisted = decodePersisted(
+      await this.host.storage?.get<string>(NS, id),
+    );
     if (!persisted) return null;
 
     const entry = getSessionEntry(id);
@@ -164,7 +181,7 @@ export class PlannotatorProvider implements PlanProvider {
         updatedAt: nowIso(),
         endedAt: nowIso(),
       };
-      await this.host.storage?.set(NS, id, updated);
+      await this.host.storage?.set(NS, id, JSON.stringify(updated));
     }
 
     return {
@@ -220,7 +237,9 @@ export class PlannotatorProvider implements PlanProvider {
     if (!res.ok) {
       throw new Error(`plannotator feedback failed: ${res.status}`);
     }
-    const persisted = await this.host.storage?.get<PersistedSession>(NS, id);
+    const persisted = decodePersisted(
+      await this.host.storage?.get<string>(NS, id),
+    );
     const status = feedback.decision === "approve" ? "approved" : "denied";
     if (persisted) {
       const updated: PersistedSession = {
@@ -229,7 +248,7 @@ export class PlannotatorProvider implements PlanProvider {
         updatedAt: nowIso(),
         endedAt: nowIso(),
       };
-      await this.host.storage?.set(NS, id, updated);
+      await this.host.storage?.set(NS, id, JSON.stringify(updated));
     }
     // Stop the subprocess once feedback lands — the binary's job is done.
     void stopSession(id);
@@ -249,7 +268,9 @@ export class PlannotatorProvider implements PlanProvider {
 
   async endSession(id: string): Promise<void> {
     await stopSession(id);
-    const persisted = await this.host.storage?.get<PersistedSession>(NS, id);
+    const persisted = decodePersisted(
+      await this.host.storage?.get<string>(NS, id),
+    );
     if (persisted && persisted.status === "active") {
       const updated: PersistedSession = {
         ...persisted,
@@ -257,7 +278,7 @@ export class PlannotatorProvider implements PlanProvider {
         updatedAt: nowIso(),
         endedAt: nowIso(),
       };
-      await this.host.storage?.set(NS, id, updated);
+      await this.host.storage?.set(NS, id, JSON.stringify(updated));
     }
   }
 }

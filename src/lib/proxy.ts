@@ -174,6 +174,40 @@ function isAuthed(
   return { hasValidSession, hasValidApiKey };
 }
 
+/**
+ * Plannotator's SPA is built to live at the server root: it issues
+ * root-absolute requests (`/api/*`, `/favicon.svg`, …). Served under the
+ * agent tunnel at `/plan/<sid>/`, those bypass the session proxy and 401.
+ * Plannotator exposes no base-path/route-prefix knob, so we inject a tiny
+ * classic <script> at the top of <head> that patches fetch/XHR/EventSource
+ * to re-prefix same-origin root-absolute `/api` + `/favicon` requests with
+ * `/plan/<sid>`. It's a classic (non-module) script, so it runs before the
+ * app's deferred `type="module"` bundle — the patch is in place before the
+ * first request fires. No-ops anything already under `/plan/`.
+ */
+function basePathShim(sessionId: string): string {
+  const prefix = `/plan/${sessionId}`;
+  // Escape `<` so the path segment can never break out of the <script> tag
+  // (sessionIds are server-minted UUIDs today, but keep this injection-safe).
+  const literal = JSON.stringify(prefix).replace(/</g, "\\u003c");
+  return `<script>(function(){var P=${literal};function rw(u){try{if(typeof u!=="string")return u;if(u.charCodeAt(0)===47){if(u.indexOf("/plan/")===0)return u;if(u.indexOf("/api")===0||u.indexOf("/favicon")===0)return P+u;return u;}var o=location.origin;if(u.indexOf(o+"/api")===0||u.indexOf(o+"/favicon")===0){var p=u.slice(o.length);if(p.indexOf("/plan/")!==0)return o+P+p;}return u;}catch(e){return u;}}var of=window.fetch;if(of){window.fetch=function(i,n){try{if(typeof i==="string")i=rw(i);else if(i&&typeof i.url==="string"){var nu=rw(i.url);if(nu!==i.url)i=new Request(nu,i);}}catch(e){}return of.call(this,i,n);};}var X=window.XMLHttpRequest;if(X&&X.prototype&&X.prototype.open){var oo=X.prototype.open;X.prototype.open=function(m,u){try{if(arguments.length>1)arguments[1]=rw(u);}catch(e){}return oo.apply(this,arguments);};}if(window.EventSource){var OE=window.EventSource;var NE=function(u,c){return new OE(rw(u),c);};NE.prototype=OE.prototype;NE.CONNECTING=OE.CONNECTING;NE.OPEN=OE.OPEN;NE.CLOSED=OE.CLOSED;window.EventSource=NE;}})();</script>`;
+}
+
+/**
+ * Insert the base-path shim as the first child of <head> (or, lacking a
+ * head, just before the document so it still runs first). Idempotent enough
+ * for our use — we only ever proxy plannotator's own single-head document.
+ */
+function injectBasePathShim(html: string, sessionId: string): string {
+  const shim = basePathShim(sessionId);
+  const headMatch = html.match(/<head[^>]*>/i);
+  if (headMatch) {
+    const at = headMatch.index! + headMatch[0].length;
+    return html.slice(0, at) + shim + html.slice(at);
+  }
+  return shim + html;
+}
+
 function stripSessionIdFromPath(pathname: string): {
   sessionId: string | null;
   remainder: string;
@@ -316,6 +350,22 @@ async function handle(
   });
   if (sessionCookieHeader) {
     responseHeaders.set("Set-Cookie", sessionCookieHeader);
+  }
+
+  // HTML documents get the base-path shim injected so the SPA's
+  // root-absolute `/api/*` calls re-prefix to `/plan/<sid>/`. Buffer +
+  // rewrite (drop content-length/encoding so the modified body ships clean).
+  const contentType = upstreamResponse.headers.get("content-type") ?? "";
+  if (contentType.includes("text/html")) {
+    const html = await upstreamResponse.text();
+    const injected = injectBasePathShim(html, sessionId);
+    responseHeaders.delete("content-length");
+    responseHeaders.delete("content-encoding");
+    return new Response(injected, {
+      status: upstreamResponse.status,
+      statusText: upstreamResponse.statusText,
+      headers: responseHeaders,
+    });
   }
 
   return new Response(upstreamResponse.body, {
