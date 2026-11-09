@@ -10,12 +10,7 @@
 export type PlanMode = "plan" | "review" | "annotate" | "archive";
 
 export type PlanSessionStatus =
-  | "pending"
-  | "active"
-  | "approved"
-  | "denied"
-  | "abandoned"
-  | "ended";
+  "pending" | "active" | "approved" | "denied" | "abandoned" | "ended";
 
 export interface PlanProviderCapabilities {
   modes: PlanMode[];
