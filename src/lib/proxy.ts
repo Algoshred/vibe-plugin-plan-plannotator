@@ -113,7 +113,7 @@ setInterval(cleanupSessions, 10 * 60 * 1000);
 function getCookie(header: string | null, name: string): string | null {
   if (!header) return null;
   const match = header.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
 function timingSafeEqual(a: string, b: string): boolean {
@@ -215,7 +215,7 @@ function stripSessionIdFromPath(pathname: string): {
   // pathname always starts with `/plan/<sessionId>/...` here.
   const match = pathname.match(/^\/plan\/([^/]+)(\/.*)?$/);
   if (!match) return { sessionId: null, remainder: pathname };
-  return { sessionId: match[1], remainder: match[2] ?? "/" };
+  return { sessionId: match[1] ?? null, remainder: match[2] ?? "/" };
 }
 
 export function createPlannotatorProxy(

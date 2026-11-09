@@ -8,3 +8,6 @@ agent-db/
 .env.local
 .vscode/
 .idea/
+junit.xml
+sanity.log
+.eslintcache
