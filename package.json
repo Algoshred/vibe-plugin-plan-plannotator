@@ -34,7 +34,7 @@
     "url": "https://github.com/tvvignesh"
   },
   "license": "MIT",
-  "description": "Plannotator plan provider for vibecontrols — wraps the upstream plannotator CLI, tunnels its UI, and configures per-AI-agent hooks.",
+  "description": "Plannotator plan provider for vibecontrols \u2014 wraps the upstream plannotator CLI, tunnels its UI, and configures per-AI-agent hooks.",
   "dependencies": {
     "@vibecontrols/plugin-sdk": "2026.531.2"
   },
@@ -72,7 +72,8 @@
     "dist/**/*",
     "!dist/**/*.map",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "vibe-plugin.sig.json"
   ],
   "overrides": {
     "lodash": "4.18.1",
